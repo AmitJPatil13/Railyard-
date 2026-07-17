@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Booking History — Railyard</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="home.html" class="brand"><span class="dot"></span>Railyard</a>
+  <button class="hamburger" aria-label="Menu">☰</button>
+  <nav>
+    <a href="home.html">Home</a>
+    <a href="search.html">Search Trains</a>
+    <a href="history.html" class="active">Booking History</a>
+    <span class="user-chip"></span>
+    <a href="#" data-logout>Log out</a>
+  </nav>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div class="eyebrow">US_UI_003</div>
+    <h1>Search &amp; filter booking history</h1>
+  </div>
+
+  <div class="filter-bar">
+    <div class="field" style="margin-bottom:0;">
+      <label for="filterDate">Travel date</label>
+      <input type="date" id="filterDate">
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      <label for="filterTrain">Train</label>
+      <select id="filterTrain"><option value="">All trains</option></select>
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      <label for="filterStatus">Status</label>
+      <select id="filterStatus">
+        <option value="">All statuses</option>
+        <option>Confirmed</option>
+        <option>Cancelled</option>
+      </select>
+    </div>
+    <button class="btn-primary" id="applyFilters">Apply</button>
+    <button class="btn-secondary" id="resetFilters">Reset</button>
+  </div>
+
+  <div id="historyWrap"></div>
+</main>
+
+<div class="modal-overlay" id="cancelModal">
+  <div class="modal">
+    <h3>Cancel this ticket?</h3>
+    <p id="cancelModalText">This action cannot be undone. Refund is calculated based on how close to departure you are.</p>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="cancelDismiss">Keep booking</button>
+      <button class="btn-danger" id="cancelConfirm">Cancel ticket</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+Auth.requireLogin();
+initTopbar();
+
+const session = Auth.current();
+const historyWrap = document.getElementById('historyWrap');
+const filterTrain = document.getElementById('filterTrain');
+
+function myBookings() {
+  return Store.get(DB_KEYS.BOOKINGS).filter(b => b.userEmail === session.email);
+}
+
+function populateTrainFilter() {
+  const trains = [...new Set(myBookings().map(b => b.trainId + ' — ' + b.trainName))];
+  filterTrain.innerHTML = '<option value="">All trains</option>' + trains.map(t => `<option value="${t}">${t}</option>`).join('');
+}
+
+function render(list) {
+  if (list.length === 0) {
+    historyWrap.innerHTML = `<div class="board"><div class="empty-state">No bookings match these filters yet. <a href="search.html">Book a train</a> to get started.</div></div>`;
+    return;
+  }
+  const rows = list.map(b => `
+    <tr>
+      <td>${b.pnr}</td>
+      <td>${b.trainId} — ${b.trainName}</td>
+      <td>${b.from} → ${b.to}</td>
+      <td>${b.journeyDate}</td>
+      <td>${b.travelClass} · Seat ${b.seat}</td>
+      <td><span class="status-pill ${b.status.toLowerCase()}">${b.status}</span></td>
+      <td>${b.status === 'Confirmed' ? `<button class="btn-danger btn-sm" data-cancel="${b.pnr}">Cancel</button>` : '—'}</td>
+    </tr>`).join('');
+
+  historyWrap.innerHTML = `
+    <table style="background:#fff;border:1px solid var(--line);border-radius:3px;overflow:hidden;">
+      <thead><tr><th>PNR</th><th>Train</th><th>Route</th><th>Date</th><th>Class / Seat</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+
+  historyWrap.querySelectorAll('[data-cancel]').forEach(btn => {
+    btn.addEventListener('click', () => openCancelModal(btn.dataset.cancel));
+  });
+}
+
+function applyFilters() {
+  const date = document.getElementById('filterDate').value;
+  const train = filterTrain.value;
+  const status = document.getElementById('filterStatus').value;
+  let list = myBookings();
+  if (date) list = list.filter(b => b.journeyDate === date);
+  if (train) list = list.filter(b => (b.trainId + ' — ' + b.trainName) === train);
+  if (status) list = list.filter(b => b.status === status);
+  render(list.sort((a, b) => new Date(b.bookedOn) - new Date(a.bookedOn)));
+}
+
+document.getElementById('applyFilters').addEventListener('click', applyFilters);
+document.getElementById('resetFilters').addEventListener('click', () => {
+  document.getElementById('filterDate').value = '';
+  filterTrain.value = '';
+  document.getElementById('filterStatus').value = '';
+  applyFilters();
+});
+
+let pendingCancelPNR = null;
+const cancelModal = document.getElementById('cancelModal');
+function openCancelModal(pnr) {
+  pendingCancelPNR = pnr;
+  document.getElementById('cancelModalText').textContent = `Ticket ${pnr} will be cancelled and the seat released. This action cannot be undone.`;
+  cancelModal.classList.add('show');
+}
+document.getElementById('cancelDismiss').addEventListener('click', () => cancelModal.classList.remove('show'));
+document.getElementById('cancelConfirm').addEventListener('click', () => {
+  const bookings = Store.get(DB_KEYS.BOOKINGS);
+  const idx = bookings.findIndex(b => b.pnr === pendingCancelPNR);
+  if (idx > -1) { bookings[idx].status = 'Cancelled'; Store.set(DB_KEYS.BOOKINGS, bookings); }
+  cancelModal.classList.remove('show');
+  applyFilters();
+});
+
+populateTrainFilter();
+applyFilters();
+</script>
+</body>
+</html>

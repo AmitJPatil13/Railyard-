@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home — Railyard</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="home.html" class="brand"><span class="dot"></span>Railyard</a>
+  <button class="hamburger" aria-label="Menu">☰</button>
+  <nav>
+    <a href="home.html" class="active">Home</a>
+    <a href="search.html">Search Trains</a>
+    <a href="history.html">Booking History</a>
+    <span class="user-chip"></span>
+    <a href="#" data-logout>Log out</a>
+  </nav>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div class="eyebrow">Dashboard</div>
+    <h1>Welcome back</h1>
+  </div>
+
+  <div class="agg-grid">
+    <div class="agg-card">
+      <h3>Tickets booked per class</h3>
+      <table>
+        <thead><tr><th>Class</th><th>Tickets</th></tr></thead>
+        <tbody id="classAggBody"></tbody>
+      </table>
+    </div>
+    <div class="agg-card">
+      <h3>Sales done per quarter</h3>
+      <table>
+        <thead><tr><th>Quarter</th><th>Bookings</th></tr></thead>
+        <tbody id="quarterAggBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="search-panel">
+    <div class="section-title">
+      <h2 style="margin-bottom:0;">Where to, next?</h2>
+    </div>
+    <p class="small-note">Search live trains by origin, destination and travel date.</p>
+    <a href="search.html" class="btn-primary" style="display:inline-block;margin-top:0.8rem;">Search trains</a>
+  </div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+Auth.requireLogin();
+initTopbar();
+
+const bookings = Store.get(DB_KEYS.BOOKINGS).filter(b => b.userEmail === Auth.current().email);
+
+const classCounts = {};
+bookings.forEach(b => { if (b.status === 'Confirmed') classCounts[b.travelClass] = (classCounts[b.travelClass] || 0) + 1; });
+const classBody = document.getElementById('classAggBody');
+const classes = Object.keys(classCounts);
+if (classes.length === 0) {
+  classBody.innerHTML = '<tr><td colspan="2" class="small-note">No confirmed bookings yet.</td></tr>';
+} else {
+  classes.forEach(c => { classBody.innerHTML += `<tr><td>${c}</td><td>${classCounts[c]}</td></tr>`; });
+}
+
+const quarterCounts = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
+bookings.forEach(b => {
+  const month = new Date(b.journeyDate).getMonth();
+  const q = month < 3 ? 'Q1' : month < 6 ? 'Q2' : month < 9 ? 'Q3' : 'Q4';
+  quarterCounts[q]++;
+});
+const qBody = document.getElementById('quarterAggBody');
+Object.keys(quarterCounts).forEach(q => { qBody.innerHTML += `<tr><td>${q}</td><td>${quarterCounts[q]}</td></tr>`; });
+</script>
+</body>
+</html>

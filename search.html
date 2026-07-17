@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Search Trains — Railyard</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="home.html" class="brand"><span class="dot"></span>Railyard</a>
+  <button class="hamburger" aria-label="Menu">☰</button>
+  <nav>
+    <a href="home.html">Home</a>
+    <a href="search.html" class="active">Search Trains</a>
+    <a href="history.html">Booking History</a>
+    <span class="user-chip"></span>
+    <a href="#" data-logout>Log out</a>
+  </nav>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div class="eyebrow">US_UI_001</div>
+    <h1>Train search &amp; seat availability</h1>
+  </div>
+
+  <form class="search-panel" id="searchForm" novalidate>
+    <div class="search-grid">
+      <div class="field" id="f-origin" style="margin-bottom:0;">
+        <label for="origin">Origin</label>
+        <select id="origin"><option value="">Select station</option></select>
+      </div>
+      <div class="field" id="f-destination" style="margin-bottom:0;">
+        <label for="destination">Destination</label>
+        <select id="destination"><option value="">Select station</option></select>
+      </div>
+      <div class="field" id="f-date" style="margin-bottom:0;">
+        <label for="travelDate">Date</label>
+        <input type="date" id="travelDate">
+      </div>
+      <button type="submit" class="btn-primary">Search</button>
+    </div>
+    <div class="alert alert-error" id="searchAlert" style="margin-top:1rem;"></div>
+  </form>
+
+  <div id="resultsWrap"></div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+Auth.requireLogin();
+initTopbar();
+
+const trains = Store.get(DB_KEYS.TRAINS);
+const stations = [...new Set(trains.flatMap(t => [t.from, t.to]))].sort();
+const originSel = document.getElementById('origin');
+const destSel = document.getElementById('destination');
+stations.forEach(s => {
+  originSel.innerHTML += `<option value="${s}">${s}</option>`;
+  destSel.innerHTML += `<option value="${s}">${s}</option>`;
+});
+document.getElementById('travelDate').min = todayISO();
+document.getElementById('travelDate').value = todayISO();
+
+const form = document.getElementById('searchForm');
+const searchAlert = document.getElementById('searchAlert');
+const resultsWrap = document.getElementById('resultsWrap');
+
+function renderResults(list, origin, destination, date) {
+  if (list.length === 0) {
+    resultsWrap.innerHTML = `<div class="board"><div class="empty-state">No trains found for ${origin} → ${destination} on ${date}. Try a different route or date.</div></div>`;
+    return;
+  }
+  let rows = list.map(t => {
+    const chips = Object.keys(t.classes).map(c => {
+      const n = t.classes[c];
+      return `<span class="seat-chip ${seatBadgeClass(n)}" title="${n} seats left in ${c}">${c}: ${n}</span>`;
+    }).join('');
+    return `
+      <div class="flap-row">
+        <div class="cell train-num" data-label="Train">${t.id}<br><span style="font-family:var(--font-body);font-weight:400;color:var(--ink);">${t.name}</span></div>
+        <div class="cell" data-label="Route">${t.from} → ${t.to}</div>
+        <div class="cell" data-label="Departs">${t.depart}</div>
+        <div class="cell" data-label="Arrives">${t.arrive}</div>
+        <div class="cell" data-label="Seats">${chips}</div>
+        <div class="cell" data-label="Action"><button class="btn-primary btn-sm" data-book="${t.id}">Book</button></div>
+      </div>`;
+  }).join('');
+
+  resultsWrap.innerHTML = `
+    <div class="board">
+      <div class="board-heading">
+        <div>Train</div><div>Route</div><div>Departs</div><div>Arrives</div><div>Seats by class</div><div>Action</div>
+      </div>
+      ${rows}
+    </div>
+    <p class="small-note">Tap a seat chip to see exact availability per class. Select "Book" to continue to passenger details.</p>`;
+
+  resultsWrap.querySelectorAll('[data-book]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const train = trains.find(t => t.id === btn.dataset.book);
+      sessionStorage.setItem('railyard_selected_train', JSON.stringify({ ...train, searchDate: date }));
+      window.location.href = 'booking.html';
+    });
+  });
+}
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  searchAlert.classList.remove('show');
+  const origin = originSel.value, destination = destSel.value, date = document.getElementById('travelDate').value;
+
+  showFieldError(document.getElementById('f-origin'), !origin);
+  showFieldError(document.getElementById('f-destination'), !destination);
+  showFieldError(document.getElementById('f-date'), !date);
+
+  if (!origin || !destination || !date) return;
+  if (origin === destination) {
+    searchAlert.textContent = 'Origin and destination cannot be the same station.';
+    searchAlert.classList.add('show');
+    return;
+  }
+  const matches = trains.filter(t => t.from === origin && t.to === destination);
+  renderResults(matches, origin, destination, date);
+});
+
+// Auto-run once with a default so the board isn't empty on first load
+window.addEventListener('DOMContentLoaded', () => {
+  originSel.value = stations[0] || '';
+  destSel.value = stations[1] || '';
+});
+</script>
+</body>
+</html>

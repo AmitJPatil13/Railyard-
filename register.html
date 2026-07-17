@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Register — Railyard</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="auth-shell">
+  <div class="auth-board">
+    <div class="eyebrow">Railyard / Passenger Reservation</div>
+    <h1>Every seat has a story. Reserve yours.</h1>
+    <p>Create an account to search live seat availability, book across classes, and track every journey from one place.</p>
+    <div class="board-row">
+      <span>CHENNAI</span><span>→</span><span>DELHI</span><span>→</span><span>MUMBAI</span><span>→</span><span>KOLKATA</span>
+    </div>
+  </div>
+
+  <div class="auth-panel">
+    <div class="card">
+      <h2>Create account</h2>
+      <div class="subhead">Register as a passenger to start booking.</div>
+
+      <div class="alert alert-error" id="formAlert"></div>
+
+      <form id="registerForm" novalidate>
+        <div class="field" id="f-username">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" autocomplete="username">
+          <div class="error-msg">At least 6 characters, letters and numbers only, no special characters.</div>
+        </div>
+
+        <div class="field" id="f-email">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" autocomplete="email">
+          <div class="error-msg">Enter a valid email address, e.g. name@example.com</div>
+        </div>
+
+        <div class="field-row">
+          <div class="field" id="f-password">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" autocomplete="new-password">
+            <div class="error-msg">8+ characters with 1 uppercase, 1 number and 1 special character.</div>
+          </div>
+          <div class="field" id="f-confirm">
+            <label for="confirmPassword">Confirm password</label>
+            <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password">
+            <div class="error-msg">Passwords do not match.</div>
+          </div>
+        </div>
+
+        <div class="field" id="f-mobile">
+          <label for="mobile">Mobile number</label>
+          <input type="tel" id="mobile" name="mobile" autocomplete="tel">
+          <div class="error-msg">Enter exactly 10 digits, numbers only.</div>
+        </div>
+
+        <div class="field" id="f-aadhaar">
+          <label for="aadhaar">Aadhaar number</label>
+          <input type="text" id="aadhaar" name="aadhaar">
+          <div class="error-msg">Aadhaar number is required.</div>
+        </div>
+
+        <button type="submit" class="btn-primary btn-block">Register</button>
+      </form>
+
+      <div class="form-foot">Already have an account? <a href="login.html">Log in</a></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+const form = document.getElementById('registerForm');
+const alertBox = document.getElementById('formAlert');
+
+const fields = {
+  username: { el: document.getElementById('f-username'), input: document.getElementById('username'), rule: Validate.username },
+  email: { el: document.getElementById('f-email'), input: document.getElementById('email'), rule: Validate.email },
+  password: { el: document.getElementById('f-password'), input: document.getElementById('password'), rule: Validate.password },
+  confirmPassword: { el: document.getElementById('f-confirm'), input: document.getElementById('confirmPassword'), rule: v => v === document.getElementById('password').value && v.length > 0 },
+  mobile: { el: document.getElementById('f-mobile'), input: document.getElementById('mobile'), rule: Validate.mobile },
+  aadhaar: { el: document.getElementById('f-aadhaar'), input: document.getElementById('aadhaar'), rule: Validate.aadhaar }
+};
+
+function validateField(key) {
+  const f = fields[key];
+  const valid = f.rule(f.input.value);
+  showFieldError(f.el, !valid);
+  return valid;
+}
+
+Object.keys(fields).forEach(key => {
+  fields[key].input.addEventListener('blur', () => validateField(key));
+  fields[key].input.addEventListener('input', () => { if (fields[key].el.classList.contains('invalid')) validateField(key); });
+});
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  alertBox.classList.remove('show');
+  const results = Object.keys(fields).map(validateField);
+  if (results.includes(false)) {
+    alertBox.textContent = 'Please fix the highlighted fields before continuing.';
+    alertBox.classList.add('show');
+    return;
+  }
+  try {
+    Auth.register({
+      username: fields.username.input.value.trim(),
+      email: fields.email.input.value.trim(),
+      password: fields.password.input.value,
+      mobile: fields.mobile.input.value.trim(),
+      aadhaar: fields.aadhaar.input.value.trim()
+    });
+    window.location.href = 'login.html?registered=1';
+  } catch (err) {
+    alertBox.textContent = err.message;
+    alertBox.classList.add('show');
+  }
+});
+</script>
+</body>
+</html>

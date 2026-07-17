@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Book Ticket — Railyard</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="home.html" class="brand"><span class="dot"></span>Railyard</a>
+  <button class="hamburger" aria-label="Menu">☰</button>
+  <nav>
+    <a href="home.html">Home</a>
+    <a href="search.html" class="active">Search Trains</a>
+    <a href="history.html">Booking History</a>
+    <span class="user-chip"></span>
+    <a href="#" data-logout>Log out</a>
+  </nav>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div class="eyebrow">US_UI_002</div>
+    <h1>Ticket booking</h1>
+  </div>
+
+  <div class="steps">
+    <div class="step active" id="step1">1. Class &amp; seat</div>
+    <div class="step" id="step2">2. Passenger details</div>
+    <div class="step" id="step3">3. Payment</div>
+    <div class="step" id="step4">4. Confirmation</div>
+  </div>
+
+  <div id="noTrainMsg" class="board" style="display:none;">
+    <div class="empty-state">No train selected. <a href="search.html">Go back to search</a> to pick a train.</div>
+  </div>
+
+  <div id="bookingFlow" style="display:none;">
+    <div class="agg-card" style="margin-bottom:1.6rem;">
+      <h3 id="trainSummary"></h3>
+      <p class="small-note" id="trainMeta"></p>
+    </div>
+
+    <!-- Step 1: class + seat -->
+    <section id="sectionClass" class="search-panel">
+      <div class="section-title"><h2 style="margin-bottom:0;">Choose class</h2></div>
+      <div class="field-row" id="classChoices"></div>
+
+      <div class="section-title" style="margin-top:1.6rem;"><h2 style="margin-bottom:0;">Choose seat</h2></div>
+      <p class="small-note">Shaded seats are already taken. Selected seat is highlighted.</p>
+      <div class="seat-map" id="seatMap"></div>
+      <button class="btn-primary" id="toStep2" style="margin-top:1rem;">Continue to passenger details</button>
+    </section>
+
+    <!-- Step 2: passenger details -->
+    <section id="sectionPassenger" class="search-panel" style="display:none;">
+      <div class="section-title"><h2 style="margin-bottom:0;">Passenger details</h2></div>
+      <div class="field-row">
+        <div class="field" id="f-pname"><label for="pname">Full name</label><input id="pname"><div class="error-msg">Name is required.</div></div>
+        <div class="field" id="f-page"><label for="page">Age</label><input id="page" type="number" min="1" max="120"><div class="error-msg">Enter a valid age (1–120).</div></div>
+      </div>
+      <div class="field-row">
+        <div class="field" id="f-pmobile"><label for="pmobile">Mobile number</label><input id="pmobile"><div class="error-msg">Enter exactly 10 digits.</div></div>
+        <div class="field" id="f-pgender"><label for="pgender">Gender</label>
+          <select id="pgender"><option value="">Select</option><option>Male</option><option>Female</option><option>Other</option></select>
+          <div class="error-msg">Please select a gender.</div>
+        </div>
+      </div>
+      <button class="btn-secondary" id="backToStep1">Back</button>
+      <button class="btn-primary" id="toStep3">Continue to payment</button>
+    </section>
+
+    <!-- Step 3: payment -->
+    <section id="sectionPayment" class="search-panel" style="display:none;">
+      <div class="section-title"><h2 style="margin-bottom:0;">Payment details</h2></div>
+      <p class="small-note" id="fareLine"></p>
+      <div class="field" id="f-cname"><label for="cname">Name on card</label><input id="cname"><div class="error-msg">Name on card is required.</div></div>
+      <div class="field-row">
+        <div class="field" id="f-cnum"><label for="cnum">Card number</label><input id="cnum" placeholder="16 digits" maxlength="16"><div class="error-msg">Enter a valid 16-digit card number.</div></div>
+        <div class="field" id="f-cvv"><label for="cvv">CVV</label><input id="cvv" placeholder="3 digits" maxlength="3"><div class="error-msg">Enter a valid 3-digit CVV.</div></div>
+      </div>
+      <div class="field" id="f-cexp"><label for="cexp">Expiry (MM/YY)</label><input id="cexp" placeholder="MM/YY" maxlength="5"><div class="error-msg">Enter a valid future expiry date.</div></div>
+      <button class="btn-secondary" id="backToStep2">Back</button>
+      <button class="btn-primary" id="confirmBooking">Confirm &amp; pay</button>
+    </section>
+
+    <!-- Step 4: confirmation -->
+    <section id="sectionConfirm" style="display:none;"></section>
+  </div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+Auth.requireLogin();
+initTopbar();
+
+const raw = sessionStorage.getItem('railyard_selected_train');
+if (!raw) {
+  document.getElementById('noTrainMsg').style.display = 'block';
+} else {
+  const train = JSON.parse(raw);
+  document.getElementById('bookingFlow').style.display = 'block';
+  document.getElementById('trainSummary').textContent = `${train.id} — ${train.name}`;
+  document.getElementById('trainMeta').textContent = `${train.from} → ${train.to}  |  Departs ${train.depart}  |  Arrives ${train.arrive}  |  Travel date: ${train.searchDate || todayISO()}`;
+
+  let selectedClass = null;
+  let selectedSeat = null;
+
+  const classChoices = document.getElementById('classChoices');
+  Object.keys(train.classes).forEach(c => {
+    const n = train.classes[c];
+    const disabled = n === 0;
+    const opt = document.createElement('label');
+    opt.style.cssText = 'display:flex;align-items:center;gap:0.5rem;border:1.5px solid var(--line);border-radius:3px;padding:0.7em 1em;cursor:pointer;flex:1;';
+    opt.innerHTML = `<input type="radio" name="classOpt" value="${c}" ${disabled ? 'disabled' : ''}> ${c} — ${fmtCurrency(train.fare[c])} <span class="seat-chip ${seatBadgeClass(n)}" style="margin-left:auto;">${n} left</span>`;
+    if (disabled) opt.style.opacity = 0.5;
+    classChoices.appendChild(opt);
+  });
+
+  const seatMap = document.getElementById('seatMap');
+  function renderSeats(cls) {
+    seatMap.innerHTML = '';
+    const takenSet = new Set();
+    const total = 24;
+    // deterministic-ish pseudo taken seats based on train id/class so it doesn't reshuffle oddly
+    let seed = (train.id + cls).split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+    while (takenSet.size < Math.max(0, total - (train.classes[cls] || 0))) {
+      seed = (seed * 9301 + 49297) % 233280;
+      takenSet.add((seed % total) + 1);
+    }
+    for (let i = 1; i <= total; i++) {
+      const seat = document.createElement('div');
+      seat.className = 'seat' + (takenSet.has(i) ? ' taken' : '');
+      seat.textContent = i;
+      seat.dataset.seat = i;
+      if (!takenSet.has(i)) {
+        seat.addEventListener('click', () => {
+          seatMap.querySelectorAll('.seat.selected').forEach(s => s.classList.remove('selected'));
+          seat.classList.add('selected');
+          selectedSeat = i;
+        });
+      }
+      seatMap.appendChild(seat);
+    }
+    selectedSeat = null;
+  }
+
+  classChoices.addEventListener('change', (e) => {
+    if (e.target.name === 'classOpt') { selectedClass = e.target.value; renderSeats(selectedClass); }
+  });
+  // default to first non-full class
+  const firstAvail = Object.keys(train.classes).find(c => train.classes[c] > 0);
+  if (firstAvail) {
+    classChoices.querySelector(`input[value="${firstAvail}"]`).checked = true;
+    selectedClass = firstAvail;
+    renderSeats(firstAvail);
+  }
+
+  function showStep(n) {
+    ['sectionClass', 'sectionPassenger', 'sectionPayment'].forEach((id, i) => {
+      document.getElementById(id).style.display = (i === n - 1) ? 'block' : 'none';
+    });
+    ['step1', 'step2', 'step3', 'step4'].forEach((id, i) => {
+      const el = document.getElementById(id);
+      el.classList.toggle('active', i === n - 1);
+      el.classList.toggle('done', i < n - 1);
+    });
+  }
+
+  document.getElementById('toStep2').addEventListener('click', () => {
+    if (!selectedClass) { alert('Please choose a class.'); return; }
+    if (!selectedSeat) { alert('Please select a seat.'); return; }
+    document.getElementById('fareLine').textContent = `${train.id} · ${selectedClass} · Seat ${selectedSeat} · Fare ${fmtCurrency(train.fare[selectedClass])}`;
+    showStep(2);
+  });
+  document.getElementById('backToStep1').addEventListener('click', () => showStep(1));
+  document.getElementById('backToStep2').addEventListener('click', () => showStep(3));
+
+  const pFields = {
+    pname: { el: document.getElementById('f-pname'), input: document.getElementById('pname'), rule: Validate.notEmpty },
+    page: { el: document.getElementById('f-page'), input: document.getElementById('page'), rule: v => Number(v) > 0 && Number(v) <= 120 },
+    pmobile: { el: document.getElementById('f-pmobile'), input: document.getElementById('pmobile'), rule: Validate.mobile },
+    pgender: { el: document.getElementById('f-pgender'), input: document.getElementById('pgender'), rule: Validate.notEmpty }
+  };
+  document.getElementById('toStep3').addEventListener('click', () => {
+    const ok = Object.keys(pFields).map(k => { const f = pFields[k]; const v = f.rule(f.input.value); showFieldError(f.el, !v); return v; });
+    if (ok.includes(false)) return;
+    showStep(3);
+  });
+
+  const payFields = {
+    cname: { el: document.getElementById('f-cname'), input: document.getElementById('cname'), rule: Validate.notEmpty },
+    cnum: { el: document.getElementById('f-cnum'), input: document.getElementById('cnum'), rule: v => /^[0-9]{16}$/.test(v) },
+    cvv: { el: document.getElementById('f-cvv'), input: document.getElementById('cvv'), rule: v => /^[0-9]{3}$/.test(v) },
+    cexp: { el: document.getElementById('f-cexp'), input: document.getElementById('cexp'), rule: v => /^(0[1-9]|1[0-2])\/[0-9]{2}$/.test(v) }
+  };
+
+  document.getElementById('confirmBooking').addEventListener('click', () => {
+    const ok = Object.keys(payFields).map(k => { const f = payFields[k]; const v = f.rule(f.input.value); showFieldError(f.el, !v); return v; });
+    if (ok.includes(false)) return;
+
+    const session = Auth.current();
+    const booking = {
+      pnr: genPNR(),
+      userEmail: session.email,
+      trainId: train.id,
+      trainName: train.name,
+      from: train.from,
+      to: train.to,
+      travelClass: selectedClass,
+      seat: selectedSeat,
+      fare: train.fare[selectedClass],
+      passengerName: document.getElementById('pname').value.trim(),
+      journeyDate: train.searchDate || todayISO(),
+      bookedOn: new Date().toISOString(),
+      status: 'Confirmed'
+    };
+    const bookings = Store.get(DB_KEYS.BOOKINGS);
+    bookings.push(booking);
+    Store.set(DB_KEYS.BOOKINGS, bookings);
+    sessionStorage.removeItem('railyard_selected_train');
+
+    ['sectionClass', 'sectionPassenger', 'sectionPayment'].forEach(id => document.getElementById(id).style.display = 'none');
+    document.getElementById('step4').classList.add('active');
+    document.getElementById('step3').classList.add('done');
+
+    const confirmSection = document.getElementById('sectionConfirm');
+    confirmSection.style.display = 'block';
+    confirmSection.innerHTML = `
+      <div class="ticket-stub">
+        <div class="ticket-main">
+          <div class="eyebrow" style="color:var(--green);font-family:var(--font-mono);font-size:0.78rem;">BOOKING CONFIRMED</div>
+          <h2 style="margin-top:0.3rem;">${booking.trainName} <span style="color:var(--ink-soft);font-weight:400;">(${booking.trainId})</span></h2>
+          <div class="ticket-grid">
+            <div><div class="k">Route</div><div class="v">${booking.from} → ${booking.to}</div></div>
+            <div><div class="k">Travel date</div><div class="v">${booking.journeyDate}</div></div>
+            <div><div class="k">Class</div><div class="v">${booking.travelClass}</div></div>
+            <div><div class="k">Seat</div><div class="v">${booking.seat}</div></div>
+            <div><div class="k">Passenger</div><div class="v">${booking.passengerName}</div></div>
+            <div><div class="k">Fare paid</div><div class="v">${fmtCurrency(booking.fare)}</div></div>
+          </div>
+        </div>
+        <div class="ticket-side">
+          <div class="pnr-label">PNR</div>
+          <div class="pnr">${booking.pnr}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+        <a href="search.html" class="btn-secondary">Search other trains</a>
+        <a href="history.html" class="btn-primary">View booking history</a>
+      </div>`;
+  });
+}
+</script>
+</body>
+</html>
